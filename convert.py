@@ -249,35 +249,37 @@ def transform(body):
 	return p.html
 
 
-nksFile = open("Docum.nks", "rb")
-begin = nks.getInd(nksFile, IND)          # raw header int (offset 108, xor=False)
-end   = nks.getInd(nksFile, IND + 4)      # raw header int (offset 112)
-count = (end - begin) // STRIDE
+if __name__ == "__main__":
 
-w = slob.create("srpski.slob")
-w.tag("label", "Српски електронски речник")
+	nksFile = open("Docum.nks", "rb")
+	begin = nks.getInd(nksFile, IND)          # raw header int (offset 108, xor=False)
+	end   = nks.getInd(nksFile, IND + 4)      # raw header int (offset 112)
+	count = (end - begin) // STRIDE
 
-with tqdm(total=end - begin, unit_scale=True, unit="B") as pbar:
-	for i in range(count):
-		slot = begin + i * STRIDE
-		word_ptr   = nks.getInd(nksFile, slot, xor=True)
-		record_ptr = nks.getInd(nksFile, slot + 5, xor=True)
-		length, body = nks.getStr(nksFile, record_ptr)  # cp1251, must be <BODY>
-		length, headword = nks.getStr(nksFile, word_ptr,
-									encoding='utf-16-le',
-									require_body=False)  # UTF-16 headword
-		if body is None or headword is None:
-			continue
-		headword = headword.replace('\u006c', '')  # drop stray Latin 'l' from headword
-		try:
-			html = transform(body)
-		except Exception as e:
-			print(i, headword, ":", type(e).__name__, e)
-			continue
-		if html is None:
-			continue
-		w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
-		pbar.update(STRIDE)
+	w = slob.create("srpski.slob")
+	w.tag("label", "Српски електронски речник")
 
-w.finalize()
-nksFile.close()
+	with tqdm(total=end - begin, unit_scale=True, unit="B") as pbar:
+		for i in range(count):
+			slot = begin + i * STRIDE
+			word_ptr   = nks.getInd(nksFile, slot, xor=True)
+			record_ptr = nks.getInd(nksFile, slot + 5, xor=True)
+			length, body = nks.getStr(nksFile, record_ptr)  # cp1251, must be <BODY>
+			length, headword = nks.getStr(nksFile, word_ptr,
+										encoding='utf-16-le',
+										require_body=False)  # UTF-16 headword
+			if body is None or headword is None:
+				continue
+			headword = headword.replace('\u006c', '')  # drop stray Latin 'l' from headword
+			try:
+				html = transform(body)
+			except Exception as e:
+				print(i, headword, ":", type(e).__name__, e)
+				continue
+			if html is None:
+				continue
+			w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
+			pbar.update(STRIDE)
+
+	w.finalize()
+	nksFile.close()
