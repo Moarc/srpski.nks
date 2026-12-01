@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 from tqdm import tqdm
 import nks
-from rsanu2 import rsanu2
+from rsanu2 import rsanu2, symbol_font
 import slob
 from selectolax.lexbor import LexborHTMLParser
 
@@ -30,7 +30,7 @@ def transform(body):
 	  mso-ansi-language, plus margin/layout-grid-mode/text-align/text-indent/
 	  mso-bidi-font-size/letter-spacing/mso-bookmark/mso-prop-change/
 	  margin-left/font-style/mso-bidi-font-style/mso-bidi-font-weight.
-	  color, text-transform:uppercase, and the Symbol glyph face are kept.
+	  color, text-transform:uppercase are kept.
 	Content:
 	  RSANU2 spans translate ALL child text (nested tags preserved).
 	  Wingdings '?' -> <sup>+</sup>.
@@ -130,19 +130,36 @@ def transform(body):
 				par = par.parent
 	for node in to_translate:
 		node.replace_with(node.text().translate(rsanu2))
+	# 2b) SYMBOL: translate all child text within Symbol spans (Symbol-font
+	#     glyphs are Latin letters/symbols that render as old-Cyrillic-derived
+	#     Greek in the Symbol face; map to regular Greek letters).  Runs before
+	#     phase 3 strips FONT-FAMILY:Symbol (else the marker vanishes and the
+	#     glyphs go untranslated).  Disjoint from RSANU2 (a span carries one
+	#     font-family).
+	to_translate = []
+	for node in root.traverse(include_text=True):
+		if node.is_text_node and node.text():
+			par = node.parent
+			while par is not None:
+				if 'symbol' in (par.attributes.get('style') or '').lower():
+					to_translate.append(node)
+					break
+				par = par.parent
+	for node in to_translate:
+		node.replace_with(node.text().translate(symbol_font))
 	# 3) normalize lang (lang= and mso-ansi-language -> lang=), strip MsoNormal
 	#    class and presentation declarations, drop now-empty style attrs.
 	#    Collect mso-bidi-font-style:italic / mso-bidi-font-weight:bold nodes
 	#    for the tag-rebuild pass in phase 4.  Stripped font-family values are
-	#    rsanu2 and other alternate/glyph faces (Times New Roman, OliveraRas,
-	#    TNRa01, Arial Narrow); the Symbol glyph face is kept.
+	#    rsanu2, Symbol and other alternate/glyph faces (Times New Roman,
+	#    TNRa01, Arial Narrow).
 	STRIP_PROPS = {
 		'margin', 'layout-grid-mode', 'text-align', 'text-indent',
 		'mso-bidi-font-size', 'letter-spacing', 'mso-bookmark',
 		'mso-prop-change', 'margin-left', 'font-style',
 		'mso-bidi-font-style', 'mso-bidi-font-weight', 'font-weight',
 	}
-	STRIP_FONTS = {'rsanu2', 'times new roman', 'oliveraras', 'tnra01', 'arial narrow', 'wingdings'}
+	STRIP_FONTS = {'rsanu2', 'symbol', 'times new roman', 'oliveraras', 'tnra01', 'arial narrow', 'wingdings'}
 	to_rebuild = []
 	for el in list(root.traverse()):
 		if 'class' in el.attrs:
@@ -173,7 +190,7 @@ def transform(body):
 			if prop_p in ('font-size', 'margin-right'):
 				continue
 			if prop_p == 'font-family':
-				if val_l not in ('symbol',) and val_l in STRIP_FONTS:
+				if val_l in STRIP_FONTS:
 					continue
 				kept.append(decl)
 				continue

@@ -69,6 +69,7 @@ rsanu2 = {
 }
 
 symbol_font = {
+    "C": "\u0425",   # -> Х (U+0425, CYRILLIC CAPITAL LETTER KH)
     "E": "\u25e1",   # -> ◡ (U+25E1)
     "J": "\u03d1",   # -> ϑ (U+03D1, GREEK SMALL LETTER PHI SYMBOL)
     "a": "\u03b1",   # -> α (U+03B1, GREEK SMALL LETTER ALPHA)
@@ -77,8 +78,9 @@ symbol_font = {
     "i": "\u03b9",   # -> ι (U+03B9, GREEK SMALL LETTER IOTA)
     "j": "\u03c6",   # -> φ (U+03C6, GREEK SMALL LETTER PHI)
     "p": "\u03c0",   # -> π (U+03C0)
-    "q": "\u03b8",   # -> θ (U+03B8, GREEK SMALL LETTER THETA)
+    "q": "\u0473",   # -> ѳ (U+0473, CYRILLIC SMALL LETTER FITA)
     "w": "\u03c9",   # -> ω (U+03C9)
+    "?": "\u007c",   # -> | (U+007C, HORIZONTAL BAR / PIPE)
 }
 
 rsanu2 = str.maketrans(rsanu2)
