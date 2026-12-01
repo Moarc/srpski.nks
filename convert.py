@@ -48,6 +48,14 @@ def transform(body):
 		# SR-CYR -> sr, EN-US -> en, RU -> ru, ...
 		return v.strip().lower().split('-')[0]
 
+	# Remove Word track-change comment placeholders (class MsoCommentText, e.g.
+	# body is literally `[MS1]`) ENTIRELY - drop the element and its content,
+	# not just the class (which phase 3 would otherwise merely unwrap/keep).
+	for el in list(root.traverse()):
+		cls = el.attributes.get('class')
+		if cls and 'MsoCommentText' in cls.split():
+			el.replace_with('')
+
 	# 0) One pre-order pass over elements AND text nodes that folds the four
 	#    pre-class-rename steps together (previously 4 separate traversals):
 	#      - unwrap structural tags (drop the tag, keep text/descendants):
