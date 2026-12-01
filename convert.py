@@ -1,4 +1,6 @@
 #!/usr/bin/env python
+import argparse
+import os
 from tqdm import tqdm
 import nks
 from rsanu2 import rsanu2, symbol_font
@@ -249,37 +251,86 @@ def transform(body):
 	return p.html
 
 
+def main():
+	"""Run the full document-to-slob conversion.
+
+	Writes the slob to a temp file first and atomically renames it over the
+	outfile, so a crash mid-scan never leaves a half-written (or missing)
+	outfile in place.
+	"""
+	parser = argparse.ArgumentParser(
+		description="Convert the Srpski elektronski rečnik document to a .slob."
+	)
+	parser.add_argument(
+		"--infile", default="Docum.nks",
+		help="input Docum.nks path (default: Docum.nks)"
+	)
+	parser.add_argument(
+		"--outfile", default="srpski.slob",
+		help="output .slob path (default: srpski.slob)"
+	)
+	parser.add_argument(
+		"--force", action="store_true",
+		help="overwrite an existing outfile without prompting (default: ask first)"
+	)
+	args = parser.parse_args()
+
+	if os.path.exists(args.outfile) and not args.force:
+		answer = input(
+			"{} already exists. Overwrite? [y/N] ".format(args.outfile)
+		).strip().lower()
+		if answer not in ("y", "yes"):
+			print("Aborted: left existing file untouched.")
+			return
+
+	# Write to a temp file in the same dir, then rename over the outfile so the
+	# overwrite is atomic (a crash mid-scan can't leave a corrupt/partial file).
+	tmpfile = "{}.{}.tmp".format(args.outfile, os.getpid())
+	if os.path.exists(tmpfile):
+		os.remove(tmpfile)
+
+	nksFile = open(args.infile, "rb")
+	try:
+		begin = nks.getInd(nksFile, IND)          # raw header int (offset 108, xor=False)
+		end   = nks.getInd(nksFile, IND + 4)      # raw header int (offset 112)
+		count = (end - begin) // STRIDE
+
+		w = slob.create(tmpfile)
+		w.tag("label", "Српски електронски речник")
+
+		with tqdm(total=count, unit_scale=True, unit="entries") as pbar:
+			for i in range(count):
+				slot = begin + i * STRIDE
+				word_ptr   = nks.getInd(nksFile, slot, xor=True)
+				record_ptr = nks.getInd(nksFile, slot + 5, xor=True)
+				length, body = nks.getStr(nksFile, record_ptr)  # cp1251, must be <BODY>
+				length, headword = nks.getStr(nksFile, word_ptr,
+											encoding='utf-16-le',
+											require_body=False)  # UTF-16 headword
+				if body is None or headword is None:
+					continue
+				headword = headword.replace('\u006c', '')  # drop stray Latin 'l' from headword
+				try:
+					html = transform(body)
+				except Exception as e:
+					print(i, headword, ":", type(e).__name__, e)
+					continue
+				if html is None:
+					continue
+				w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
+				pbar.update(1)
+
+		w.finalize()
+	except BaseException:
+		# clean up the temp file so we never leave a stray one behind
+		if os.path.exists(tmpfile):
+			os.remove(tmpfile)
+		raise
+	else:
+		os.rename(tmpfile, args.outfile)
+	finally:
+		nksFile.close()
+
+
 if __name__ == "__main__":
-
-	nksFile = open("Docum.nks", "rb")
-	begin = nks.getInd(nksFile, IND)          # raw header int (offset 108, xor=False)
-	end   = nks.getInd(nksFile, IND + 4)      # raw header int (offset 112)
-	count = (end - begin) // STRIDE
-
-	w = slob.create("srpski.slob")
-	w.tag("label", "Српски електронски речник")
-
-	with tqdm(total=count, unit_scale=True, unit="entries") as pbar:
-		for i in range(count):
-			slot = begin + i * STRIDE
-			word_ptr   = nks.getInd(nksFile, slot, xor=True)
-			record_ptr = nks.getInd(nksFile, slot + 5, xor=True)
-			length, body = nks.getStr(nksFile, record_ptr)  # cp1251, must be <BODY>
-			length, headword = nks.getStr(nksFile, word_ptr,
-										encoding='utf-16-le',
-										require_body=False)  # UTF-16 headword
-			if body is None or headword is None:
-				continue
-			headword = headword.replace('\u006c', '')  # drop stray Latin 'l' from headword
-			try:
-				html = transform(body)
-			except Exception as e:
-				print(i, headword, ":", type(e).__name__, e)
-				continue
-			if html is None:
-				continue
-			w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
-			pbar.update(1)
-
-	w.finalize()
-	nksFile.close()
+	main()
