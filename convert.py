@@ -158,6 +158,7 @@ def transform(body):
 		'mso-bidi-font-size', 'letter-spacing', 'mso-bookmark',
 		'mso-prop-change', 'margin-left', 'font-style',
 		'mso-bidi-font-style', 'mso-bidi-font-weight', 'font-weight',
+		'display', 'mso-hide',
 	}
 	STRIP_FONTS = {'rsanu2', 'symbol', 'times new roman', 'oliveraras', 'tnra01', 'arial narrow', 'wingdings'}
 	to_rebuild = []
