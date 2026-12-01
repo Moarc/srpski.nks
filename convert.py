@@ -259,7 +259,7 @@ if __name__ == "__main__":
 	w = slob.create("srpski.slob")
 	w.tag("label", "Српски електронски речник")
 
-	with tqdm(total=end - begin, unit_scale=True, unit="B") as pbar:
+	with tqdm(total=count, unit_scale=True, unit="entries") as pbar:
 		for i in range(count):
 			slot = begin + i * STRIDE
 			word_ptr   = nks.getInd(nksFile, slot, xor=True)
@@ -279,7 +279,7 @@ if __name__ == "__main__":
 			if html is None:
 				continue
 			w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
-			pbar.update(STRIDE)
+			pbar.update(1)
 
 	w.finalize()
 	nksFile.close()
