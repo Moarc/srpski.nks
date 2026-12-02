@@ -5,6 +5,17 @@ from tqdm import tqdm
 import nks
 from rsanu2 import rsanu2, symbol_font
 import slob
+
+# Per-entry Symbol-font overrides (doc/symbolfont.md: the two documented
+# per-entry exceptions).  Merged over the base symbol_font table so only the
+# overridden source glyph changes target and every other glyph maps normally:
+#   entry 45303 'гриз' (Grieß): the Symbol 'b' glyph would be \u03b2 (b) -> \u00df (ß)
+#   entry 146931 'лазам' (lazım): the Symbol 'i' glyph would be \u03b9 (i) -> \u0131 (ı, dotless i)
+SYM_OVERRIDES = {
+    # Keys are ordinals (str.translate expects int keys, like str.maketrans):
+    45303: {ord('b'): '\u00df'},   # 'b' -> \u00df (U+00DF, LATIN SMALL LETTER SHARP S) — Grie\u0449
+    146931: {ord('i'): '\u0131'},  # 'i' -> \u0131 (U+0131, LATIN SMALL LETTER DOTLESS I) — laz\u0131m
+}
 from selectolax.lexbor import LexborHTMLParser
 
 # The searchable index lives in the slot table that the header points to:
@@ -14,7 +25,7 @@ IND = 108
 STRIDE = 10  # per slot: [xor][word_ptr][xor][record_ptr]
 
 
-def transform(body):
+def transform(body, entry=None):
 	"""Convert a <BODY> record to a bare <p>… slob blob (selectolax).
 
 	Tag unwrap (tag dropped, text kept):
@@ -159,7 +170,12 @@ def transform(body):
 					break
 				par = par.parent
 	for node in to_translate:
-		node.replace_with(node.text().translate(symbol_font))
+		text = node.text()
+		if entry is not None and entry in SYM_OVERRIDES:
+			text = text.translate({**symbol_font, **SYM_OVERRIDES[entry]})
+		else:
+			text = text.translate(symbol_font)
+		node.replace_with(text)
 	# 3) normalize lang (lang= and mso-ansi-language -> lang=), strip MsoNormal
 	#    class and presentation declarations, drop now-empty style attrs.
 	#    Collect mso-bidi-font-style:italic / mso-bidi-font-weight:bold nodes
@@ -314,7 +330,7 @@ def main():
 					continue
 				headword = headword.replace('\u006c', '')  # drop stray Latin 'l' from headword
 				try:
-					html = transform(body)
+					html = transform(body, entry=i + 1)  # entry number for per-entry Symbol overrides
 				except Exception as e:
 					print(i, headword, ":", type(e).__name__, e)
 					continue
