@@ -43,7 +43,7 @@ def transform(body, entry=None):
 	  mso-ansi-language, plus margin/layout-grid-mode/text-align/text-indent/
 	  mso-bidi-font-size/letter-spacing/mso-bookmark/mso-prop-change/
 	  margin-left/font-style/mso-bidi-font-style/mso-bidi-font-weight.
-	  color, text-transform:uppercase are kept.
+	  text-transform:uppercase are kept.
 	Content:
 	  RSANU2 spans translate ALL child text (nested tags preserved).
 	  Wingdings '?' -> <sup>+</sup>.
@@ -187,7 +187,7 @@ def transform(body, entry=None):
 		'mso-bidi-font-size', 'letter-spacing', 'mso-bookmark',
 		'mso-prop-change', 'margin-left', 'font-style',
 		'mso-bidi-font-style', 'mso-bidi-font-weight', 'font-weight',
-		'display', 'mso-hide', 'background',
+		'display', 'mso-hide', 'background', 'color',
 	}
 	STRIP_FONTS = {'rsanu2', 'symbol', 'times new roman', 'oliveraras', 'tnra01', 'arial narrow', 'wingdings'}
 	to_rebuild = []
