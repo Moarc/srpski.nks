@@ -262,15 +262,15 @@ def main():
 		description="Convert the Srpski elektronski rečnik document to a .slob."
 	)
 	parser.add_argument(
-		"--infile", default="Docum.nks",
+		"-i", "--infile", default="Docum.nks",
 		help="input Docum.nks path (default: Docum.nks)"
 	)
 	parser.add_argument(
-		"--outfile", default="srpski.slob",
+		"-o", "--outfile", default="srpski.slob",
 		help="output .slob path (default: srpski.slob)"
 	)
 	parser.add_argument(
-		"--force", action="store_true",
+		"-f", "--force", action="store_true",
 		help="overwrite an existing outfile without prompting (default: ask first)"
 	)
 	args = parser.parse_args()
