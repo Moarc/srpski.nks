@@ -298,7 +298,7 @@ def main():
 		w = slob.create(tmpfile)
 		w.tag("label", "Српски електронски речник")
 
-		with tqdm(total=count, unit_scale=True, unit="entries") as pbar:
+		with tqdm(total=count, unit_scale=True, unit="entries", disable=None) as pbar:
 			for i in range(count):
 				slot = begin + i * STRIDE
 				word_ptr   = nks.getInd(nksFile, slot, xor=True)
