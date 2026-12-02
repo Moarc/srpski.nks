@@ -60,8 +60,9 @@ def transform(body):
 
 	# 0) One pre-order pass over elements AND text nodes that folds the four
 	#    pre-class-rename steps together (previously 4 separate traversals):
-	#      - unwrap structural tags (drop the tag, keep text/descendants):
-	#        <a href=_msoanchor_N> (Word track-change bookmarks) and <h1> (markers);
+	#      - drop structural tags entirely (drop the tag AND its content):
+	#        <a> (Word track-change/bookmark links, e.g. <A href=...#_msocom_N>[MS1]);
+	#        unwrap (drop the tag, keep text/descendants): <h1> (markers).
 	#      - Wingdings '?' -> split into pieces with a '+' per '?' inside a
 	#        <sup> (the only Wingdings glyph; font-family stripped in phase 3,
 	#        so detect the marker here); Symbol-font glyphs are handled elsewhere;
@@ -91,8 +92,10 @@ def transform(body):
 					node.replace_with('')
 			elif t == 'l' and node.parent is not None and node.parent.tag == 'sup':
 				node.replace_with('1')
-		elif node.tag in ('a', 'h1'):
+		elif node.tag == 'h1':
 			node.unwrap()
+		elif node.tag == 'a':
+			node.remove()
 		elif node.tag == 'sup' and node.text() in ('0', '\u00b0'):
 			node.replace_with('\u00b0')
 
