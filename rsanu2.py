@@ -1,4 +1,4 @@
-rsanu2 = {
+rsanu2 = str.maketrans({
 "\u0112": "А̑",  # CYRILLIC CAPITAL LETTER A + COMBINING INVERTED BREVE
 "\u0113": "а̑",  # CYRILLIC SMALL LETTER A + COMBINING INVERTED BREVE
 "\u0114": "А̏",  # CYRILLIC CAPITAL LETTER A + COMBINING DOUBLE GRAVE ACCENT
@@ -66,9 +66,9 @@ rsanu2 = {
 "\u0158": "ѹ̑",  # CYRILLIC SMALL LETTER UK + COMBINING INVERTED BREVE
 "\u0159": "ꙋ",  # CYRILLIC SMALL LETTER MONOGRAPH UK
 "\u015a": "щ",  # CYRILLIC SMALL LETTER SHCHA
-}
+})
 
-symbol_font = {
+symbol_font = str.maketrans({
     "C": "\u0425",   # -> Х (U+0425, CYRILLIC CAPITAL LETTER KH)
     "E": "\u25e1",   # -> ◡ (U+25E1)
     "J": "\u03d1",   # -> ϑ (U+03D1, GREEK SMALL LETTER PHI SYMBOL)
@@ -81,7 +81,4 @@ symbol_font = {
     "q": "\u0473",   # -> ѳ (U+0473, CYRILLIC SMALL LETTER FITA)
     "w": "\u03c9",   # -> ω (U+03C9)
     "?": "\u007c",   # -> | (U+007C, HORIZONTAL BAR / PIPE)
-}
-
-rsanu2 = str.maketrans(rsanu2)
-symbol_font = str.maketrans(symbol_font)
+})
