@@ -8,7 +8,7 @@ Fortunately, C# decompiles easily into readable code 8-)
 - [x] implement aliases for synonyms ("word1, word2" and "word1 = word2" in the original): invalidated; outputting multiple entries with the same headword Just Works™
 - [x] handle some information from the CSS
 - [x] fix lang tags for proper Serbian italics
-- [ ] utilize the abbreviations/sources list
+- [x] utilize the abbreviations/sources list
 
 ## Long-term goals
-- [ ] add more output formats
+- [x] add more output formats; invalidated: ZIM inflates the file size, and other formats don't support JS for the abbreviations

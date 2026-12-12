@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 import argparse
+import html
+import json
 import os
+import re
 from tqdm import tqdm
 import nks
 from rsanu2 import rsanu2, symbol_font
@@ -270,6 +273,135 @@ def transform(body, entry=None):
 	return p.html
 
 
+# ---------------------------------------------------------------------------
+# SKR abbreviation citations (index 132).
+#
+# The citations live in a separate pointer index at header offset 132
+# (doc/abbreviations.md): 14606 [xor][int32] slots, alternating record_ptr
+# (the citation, a <BODY> record) and word_ptr (the key).  Each of the 7303
+# entries spans 10 bytes -- record_ptr at +0 (cp1251), word_ptr at +5 (utf-16-
+# le), both XORed with 1 -- read exactly like nks.py / convert.py read other
+# indices.
+#
+# The short key (e.g. "Звезда 4") is what appears inside an entry's parens and
+# is wrapped in an <a> during conversion; the value is the full bibliographic
+# citation (the citation body's text after its headword, since the headword is
+# the key itself -- running transform() is required so the citation's RSANU2 /
+# symbol-font spans decode).
+# ---------------------------------------------------------------------------
+
+# SKR_INDEX is injected here at conversion time (see build_skr_index / the
+# ~/skr.js blob).  Nothing in the committed skr.js contains original data.
+SKR_DATA_PLACEHOLDER = "/* __SKR_DATA__ */"
+
+# Every entry carries this so skr.js runs once per rendered entry.
+SKR_SCRIPT_TAG = '<script src="~/skr.js"></script>'
+
+# Parenthesised run (no nested parens) -- the citation form lives here.
+SKR_PAREN_RE = re.compile(r"\(([^()]+)\)")
+# Trailing tags / whitespace left over after stripping a citation body.
+_SKR_TAG_RE = re.compile(r"<[^>]+>")
+_SKR_WS_RE = re.compile(r"\s+")
+
+
+def preprocess_skr(key):
+    """Strip ONLY the trailing comma(s); keep an internal ", РМС" suffix."""
+    s = key.strip()
+    while s.endswith(","):
+        s = s[:-1].strip()
+    return s
+
+
+def build_skr_index(f):
+    """Read index 132 and return {processed_key: full_citation_text}.
+
+    transform() is run on every citation so RSANU2 / symbol-font spans decode.
+    The stored text is the citation body with the leading headword </b> span
+    removed (the headword is the key already shown by the <a> marker), tag-stripped.
+    """
+    table = nks.getInd(f, 132, xor=False)          # pointer table base
+    skr = {}
+    for cnt in range(7303):
+        rec_ptr = nks.getInd(f, table + cnt * 10 + 0, xor=True)   # citation (cp1251)
+        word_ptr = nks.getInd(f, table + cnt * 10 + 5, xor=True)  # key (utf-16-le)
+        _, key = nks.getStr(f, word_ptr, xor=True, encoding="utf-16-le", require_body=False)
+        _, cit = nks.getStr(f, rec_ptr, xor=True, encoding="cp1251", require_body=False)
+        if key is None or cit is None:
+            continue
+        k = preprocess_skr(key)
+        if not k:
+            continue
+        cit_html = transform(cit, entry=None) or ""
+        i = cit_html.find("</b>")         # headword close = the key itself
+        if i != -1:
+            cit_html = cit_html[i + 4:]
+        # strip tags, decode entities (citations carry &nbsp;), collapse space
+        text = _SKR_TAG_RE.sub(" ", cit_html)
+        text = html.unescape(text)
+        text = _SKR_WS_RE.sub(" ", text).strip()
+        if text and k not in skr:         # first occurrence wins
+            skr[k] = text
+    return skr
+
+
+# Cyrillic span covering both cases plus ј (U+0410–U+04FF).
+_SKR_CYRILLIC = r"\u0400-\u04FF"
+
+
+def build_skr_scan_pattern(keys):
+    """Compile the regex that finds every SKR key occurrence in a string.
+
+    Keys are tried longest-first (so e.g. \А\u043d\u0442. 1  is not matched
+    inside \А\u043d\u0442. 10) and each match is bounded by a non-alphanumeric,
+    non-Cyrillic character (\u0400-\u04FF) on both sides.  Matching the key as a
+    bounded substring -- rather than splitting the paren on separators -- means
+    multiple references separated by either \",\" or \и \с ("and") are
+    handled uniformly, and keys carrying an internal \", РМС\" are still found
+    as one contiguous token instead of being torn apart by a comma split.
+    """
+    altern = "|".join(re.escape(k) for k in sorted(keys, key=len, reverse=True))
+    return re.compile(
+        r"(?<![0-9A-Za-z" + _SKR_CYRILLIC + r"])(" + altern
+        + r")(?![0-9A-Za-z" + _SKR_CYRILLIC + r"])"
+    )
+
+
+def wrap_skr(html, keyset, scan_pat=None):
+    """Wrap every SKR key found inside each paren with <a>key</a>.
+
+    A single bounded-substring scan over each paren finds all key occurrences
+    regardless of the separator between them (",", \и \с, spacing).  The scan
+    keys are the exact keys plus the РМС-stripped stems of the ", РМС" keys
+    (see main()), so a bare stem such as "Војн. И." (whose only index entry is
+    "Војн. И., РМС") is wrapped too.  The <a> carries no attributes so skr.js
+    matches purely by text content against the injected index; skr.js applies
+    the same ", РМС" fallback when resolving the <a> text.  Surrounding text
+    and whitespace are left untouched.
+    """
+    if not keyset:
+        return html
+    if scan_pat is None:
+        scan_pat = build_skr_scan_pattern(keyset)
+
+    def repl(m):
+        return scan_pat.sub(lambda mm: "<a>" + mm.group(1) + "</a>", m.group(0))
+
+    return SKR_PAREN_RE.sub(repl, html)
+
+
+def add_skr_index_to_slob(w, skr):
+    """Inject the SKR index into the pre-written skr.js and add it as ~/skr.js.
+
+    The committed skr.js carries the SKR_DATA_PLACEHOLDER token; replace it with
+    the JSON object literal built from index 132.  The data is only baked
+    into the slob here -- never committed.
+    """
+    script = open(os.path.join(os.path.dirname(__file__), "skr.js"),
+                  encoding="utf-8").read()
+    script = script.replace(SKR_DATA_PLACEHOLDER, json.dumps(skr, ensure_ascii=False))
+    w.add(script.encode("utf-8"), "~/skr.js", content_type=slob.MIME_JS)
+
+
 def main():
 	"""Run the full document-to-slob conversion.
 
@@ -317,6 +449,22 @@ def main():
 		w = slob.create(tmpfile)
 		w.tag("label", "Српски електронски речник")
 
+		# Read the SKR abbreviation-citation index ONCE (before the dictionary
+		# entries) and bake it into the ~/skr.js blob.
+		skr = build_skr_index(nksFile)
+		# Display forms: the exact keys plus the РМС-stripped stems of keys that
+		# carry the ", РМС" suffix (not handled in the original program!)
+		# Only stems with NO bare-key variant need adding; others already match.
+		display_keys = list(skr)
+		for k in skr:
+			if k.endswith(", РМС"):
+				stem = k.rsplit(", РМС", 1)[0]
+				if stem not in skr:
+					display_keys.append(stem)
+		# Precompile the key-occurrence scan once; reuse for every entry.
+		skr_pat = build_skr_scan_pattern(list(dict.fromkeys(display_keys)))
+		add_skr_index_to_slob(w, skr)   # inject index into skr.js, add as blob
+
 		with tqdm(total=count, unit_scale=True, unit="entries", disable=None) as pbar:
 			for i in range(count):
 				slot = begin + i * STRIDE
@@ -336,6 +484,9 @@ def main():
 					continue
 				if html is None:
 					continue
+				# Wrap matched SKR keys in <a> markers, then load skr.js for the entry.
+				html = wrap_skr(html, skr.keys(), skr_pat)
+				html = SKR_SCRIPT_TAG + html
 				w.add(html.encode("utf-8"), headword, content_type=slob.MIME_HTML)
 				pbar.update(1)
 
